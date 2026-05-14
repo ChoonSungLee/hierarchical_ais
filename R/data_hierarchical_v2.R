@@ -5,6 +5,11 @@
 #   1. pedicle_bayes.Rproj를 열어 R Project가 활성화된 상태
 #   2. kbpark_modify.xlsm이 data/ 폴더에 있는 상태
 #   3. here() 출력이 pedicle_bayes/ 폴더인지 확인
+#
+# pooling data.R 대비 변경사항:
+#   - stan_data에 N_patient, N_level, N_side, patient_id 추가
+#   - 그룹 코딩: pooling과 동일하게 Gr 컬럼 직접 사용
+#     (Gr == 2 → sPT, Gr == 1 → non-sPT)
 # ============================================================
 
 library(here)
@@ -52,32 +57,26 @@ df_long <- raw_df %>%
 # ----------------------------------------------------------
 # 3. sPT/non-sPT 그룹 정보 합치기
 # ----------------------------------------------------------
-# ★ 아래 'structural_col'을 엑셀의 실제 컬럼명으로 수정하세요
-structural_col <- "structural"
+# pooling data.R과 동일한 방식:
+#   A열의 'Gr' 컬럼: 2 = sPT (structural PT curve), 1 = non-sPT
 
-if (structural_col %in% colnames(raw_df)) {
+# is_structural 관련 컬럼 모두 제거 (중복 실행 방지)
+df_long <- df_long %>%
+  select(-starts_with("is_structural"))
 
-  group_df <- raw_df %>%
-    select(ID, all_of(structural_col)) %>%
-    rename(is_structural = all_of(structural_col)) %>%
-    mutate(is_structural = as.integer(is_structural))
-
-  df_long <- df_long %>%
-    left_join(group_df, by = "ID")
-
-  cat("그룹 정보 합치기 완료\n")
-
-} else {
-
-  cat("사용 가능한 컬럼 목록:\n")
-  print(colnames(raw_df))
-  stop(paste(
-    "\n'", structural_col, "' 컬럼을 찾을 수 없습니다.\n",
-    "위 컬럼 목록에서 sPT 여부를 나타내는 컬럼명을 확인하고\n",
-    "structural_col <- '실제컬럼명' 으로 수정하세요."
+group_df <- raw_df %>%
+  select(ID, Gr) %>%
+  rename(is_structural = Gr) %>%
+  mutate(is_structural = case_when(
+    is_structural == 2 ~ 1L,   # 2 → sPT (structural)
+    is_structural == 1 ~ 0L,   # 1 → non-sPT
+    TRUE               ~ NA_integer_
   ))
 
-}
+df_long <- df_long %>%
+  left_join(group_df, by = "ID")
+
+cat("그룹 정보 합치기 완료\n")
 
 # 그룹 분포 확인
 cat("\n=== 환자별 그룹 분포 ===\n")
